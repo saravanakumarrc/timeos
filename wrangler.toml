@@ -1,0 +1,10 @@
+name        = "timeos-worker"
+main        = "worker.js"
+compatibility_date = "2025-01-01"
+
+[[kv_namespaces]]
+binding  = "TIMEOS_KV"
+id       = "0adee5d7e678470689a9ae14b955bdc6"
+
+# Set this secret via: wrangler secret put API_KEY
+# Or add in the Cloudflare dashboard → Workers → Settings → Variables

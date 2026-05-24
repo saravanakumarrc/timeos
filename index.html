@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>TimeOS — Scheduler</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+:root{--bg:#0a0a0f;--surface:#12121a;--surface2:#1a1a26;--surface3:#22223a;--border:#2a2a40;--accent:#7c5cfc;--accent2:#fc5c7d;--accent3:#5cfcb8;--text:#e8e8f0;--text2:#8888aa;--text3:#4a4a6a;--slot:52px;--time-col:64px;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Syne',sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+.topbar{display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;z-index:100;flex-wrap:wrap;}
+.logo{font-size:18px;font-weight:800;letter-spacing:-0.5px;color:#fff;}.logo span{color:var(--accent);}
+.nav-date{display:flex;align-items:center;gap:7px;}
+.nav-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text2);width:28px;height:28px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;transition:.15s;}
+.nav-btn:hover{background:var(--surface3);color:var(--text);}
+.date-label{font-size:12px;font-weight:700;color:var(--text);min-width:130px;text-align:center;}
+.today-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text2);padding:4px 10px;border-radius:6px;font-size:10px;font-family:'Syne',sans-serif;font-weight:700;cursor:pointer;transition:.15s;letter-spacing:.5px;}
+.today-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+.view-toggle{display:flex;background:var(--surface2);border:1px solid var(--border);border-radius:7px;overflow:hidden;}
+.view-btn{padding:5px 13px;font-family:'Syne',sans-serif;font-size:10px;font-weight:700;letter-spacing:.5px;border:none;background:transparent;color:var(--text2);cursor:pointer;transition:.15s;}
+.view-btn.active{background:var(--accent);color:#fff;}
+.spacer{flex:1;}
+.toolbar-btn{display:flex;align-items:center;gap:5px;padding:5px 12px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);font-family:'Syne',sans-serif;font-size:10px;font-weight:700;letter-spacing:.4px;cursor:pointer;transition:.15s;white-space:nowrap;}
+.toolbar-btn:hover{background:var(--surface3);color:var(--text);}
+.toolbar-btn.danger:hover{background:#fc5c7d22;color:var(--accent2);border-color:#fc5c7d44;}
+.badge{background:var(--accent2);color:#fff;border-radius:999px;min-width:16px;height:16px;font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 4px;}
+.grid-wrap{flex:1;overflow:auto;position:relative;}
+.grid-inner{position:relative;min-width:560px;}
+.week-header{display:flex;position:sticky;top:0;z-index:50;background:var(--surface);border-bottom:1px solid var(--border);}
+.wh-time{width:var(--time-col);flex-shrink:0;}
+.wh-day{flex:1;padding:7px 4px;text-align:center;border-left:1px solid var(--border);}
+.wh-day .wd-name{font-size:9px;font-weight:700;letter-spacing:1px;color:var(--text2);text-transform:uppercase;}
+.wh-day .wd-num{font-size:18px;font-weight:800;line-height:1.2;}
+.wh-day.today .wd-num{color:var(--accent);}.wh-day.today .wd-name{color:var(--accent);}
+.main-grid{display:flex;}
+.time-col{width:var(--time-col);flex-shrink:0;}
+.time-slot-label{height:var(--slot);display:flex;align-items:flex-start;justify-content:flex-end;padding-right:8px;padding-top:4px;font-family:'JetBrains Mono',monospace;font-size:10px;color:#aaaacc;user-select:none;font-weight:500;}
+.days-col-wrap{flex:1;display:flex;}
+.day-col{flex:1;position:relative;border-left:1px solid var(--border);}
+.day-col.today-col{background:rgba(124,92,252,.035);}
+.grid-slot{height:var(--slot);border-bottom:1px solid var(--border);position:relative;cursor:crosshair;}
+.grid-slot.half{border-bottom:1px dashed rgba(255,255,255,.05);}
+.grid-slot:hover{background:rgba(124,92,252,.07);}
+.event-block{position:absolute;left:3px;right:3px;border-radius:8px;overflow:visible;cursor:grab;z-index:10;transition:box-shadow .15s;}
+.event-block:active{cursor:grabbing;}
+.event-block.dragging{opacity:.6;box-shadow:0 12px 40px rgba(0,0,0,.7);z-index:200;}
+.event-inner{padding:5px 8px;height:100%;display:flex;flex-direction:column;gap:2px;border-radius:8px;overflow:hidden;}
+.event-title{font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.event-time-lbl{font-family:'JetBrains Mono',monospace;font-size:9px;opacity:.8;}
+.resize-handle{position:absolute;bottom:0;left:4px;right:4px;height:7px;cursor:ns-resize;background:rgba(255,255,255,.2);border-radius:0 0 6px 6px;z-index:15;}
+.resize-handle:hover{background:rgba(255,255,255,.4);}
+.ev-actions{position:absolute;top:3px;right:3px;display:none;gap:2px;z-index:20;flex-direction:column;align-items:flex-end;}
+.event-block:hover .ev-actions{display:flex;}
+.ev-btn{height:16px;border-radius:3px;background:rgba(0,0,0,.65);border:none;color:#fff;font-size:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0 5px;white-space:nowrap;font-family:'JetBrains Mono',monospace;}
+.ev-btn:hover{background:var(--accent);}
+.ev-btn.danger:hover{background:var(--accent2);}
+.ev-btn-row{display:flex;gap:2px;}
+.now-line{position:absolute;left:0;right:0;height:2px;background:var(--accent2);z-index:30;pointer-events:none;}
+.now-line::before{content:'';position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--accent2);}
+.c0{background:linear-gradient(135deg,#7c5cfc,#5c3fd0);color:#fff;border:1px solid #9c7cff;}
+.c1{background:linear-gradient(135deg,#fc5c7d,#d03060);color:#fff;border:1px solid #ff8aaa;}
+.c2{background:linear-gradient(135deg,#22b865,#167a42);color:#fff;border:1px solid #2de07a;}
+.c3{background:linear-gradient(135deg,#fca85c,#d07030);color:#fff;border:1px solid #ffc87c;}
+.c4{background:linear-gradient(135deg,#3090d0,#1a5fa0);color:#fff;border:1px solid #5cb8fc;}
+.c5{background:linear-gradient(135deg,#fc5cf0,#c030b0);color:#fff;border:1px solid #ff7cf8;}
+.event-block *{color:#fff !important;}
+.has-alarm-dot::after{content:'';position:absolute;bottom:10px;left:7px;width:6px;height:6px;border-radius:50%;background:var(--accent2);animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.3;transform:scale(.5);}}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(6px);z-index:500;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:.2s;}
+.overlay.open{opacity:1;pointer-events:all;}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:14px;width:400px;max-width:95vw;max-height:90vh;overflow-y:auto;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.8);transform:translateY(12px);transition:.2s;}
+.overlay.open .modal{transform:translateY(0);}
+.modal h2{font-size:15px;font-weight:800;margin-bottom:16px;}
+.field{margin-bottom:13px;}
+.field label{font-size:10px;font-weight:700;letter-spacing:.6px;color:var(--text2);display:block;margin-bottom:5px;text-transform:uppercase;}
+.field input,.field textarea,.field select{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-family:'Syne',sans-serif;font-size:13px;outline:none;transition:.15s;}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--accent);}
+.field select option{background:var(--surface2);}
+.field textarea{resize:vertical;min-height:54px;}
+.color-row{display:flex;gap:8px;}
+.color-swatch{width:26px;height:26px;border-radius:6px;border:2px solid transparent;cursor:pointer;transition:.15s;}
+.color-swatch.sel{border-color:#fff;transform:scale(1.2);}
+.modal-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;}
+.btn{padding:8px 18px;border-radius:8px;border:none;font-family:'Syne',sans-serif;font-size:11px;font-weight:700;cursor:pointer;transition:.15s;letter-spacing:.3px;}
+.btn-primary{background:var(--accent);color:#fff;}.btn-primary:hover{background:#9070ff;}
+.btn-ghost{background:var(--surface2);color:var(--text2);border:1px solid var(--border);}.btn-ghost:hover{background:var(--surface3);color:var(--text);}
+.btn-danger{background:var(--accent2);color:#fff;}.btn-danger:hover{background:#ff3060;}
+.panel{position:fixed;right:-360px;top:0;bottom:0;width:340px;background:var(--surface);border-left:1px solid var(--border);z-index:400;transition:.3s;display:flex;flex-direction:column;}
+.panel.open{right:0;}
+.panel-header{padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+.panel-header h3{font-size:13px;font-weight:800;}
+.panel-close{background:none;border:none;color:var(--text2);font-size:18px;cursor:pointer;}
+.panel-body{flex:1;overflow-y:auto;padding:10px;}
+.bin-item{background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:9px 11px;margin-bottom:7px;display:flex;align-items:center;gap:9px;}
+.bin-item-info{flex:1;min-width:0;}
+.bin-item-title{font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.bin-item-meta{font-size:9px;color:var(--text2);font-family:'JetBrains Mono',monospace;margin-top:2px;}
+.bin-restore{background:var(--surface3);border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:9px;font-family:'Syne',sans-serif;font-weight:700;padding:4px 8px;cursor:pointer;transition:.15s;white-space:nowrap;}
+.bin-restore:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+.empty-state{text-align:center;color:var(--text3);font-size:12px;padding:30px 0;}
+.toasts{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;gap:7px;pointer-events:none;align-items:center;}
+.toast{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:9px 18px;font-size:11px;font-weight:700;box-shadow:0 4px 20px rgba(0,0,0,.6);opacity:0;transform:translateY(8px);transition:.25s;white-space:nowrap;}
+.toast.show{opacity:1;transform:translateY(0);}
+.toast.success{border-color:var(--accent3);color:var(--accent3);}
+.toast.info{border-color:var(--accent);color:var(--accent);}
+.toast.warn{border-color:var(--accent2);color:var(--accent2);}
+::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-track{background:var(--surface);}::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:3px;}
+.sync-pill{display:flex;align-items:center;gap:6px;padding:4px 11px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;transition:.15s;font-size:10px;font-weight:700;color:var(--text2);white-space:nowrap;}
+.sync-pill:hover{background:var(--surface3);color:var(--text);}
+.sync-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;transition:background .3s;}
+.sync-dot.idle{background:#444;}
+.sync-dot.ok{background:#22d68a;box-shadow:0 0 6px #22d68a99;}
+.sync-dot.syncing{background:#fca85c;animation:blink .7s infinite alternate;}
+.sync-dot.error{background:#fc5c7d;box-shadow:0 0 6px #fc5c7d99;}
+@keyframes blink{from{opacity:1;}to{opacity:.3;}}
+.atlas-field{margin-bottom:12px;}
+.atlas-field label{font-size:10px;font-weight:700;letter-spacing:.6px;color:var(--text2);display:block;margin-bottom:5px;text-transform:uppercase;}
+.atlas-field input{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:11px;outline:none;transition:.15s;}
+.atlas-field input:focus{border-color:var(--accent);}
+.atlas-hint{font-size:10px;color:var(--text3);margin-top:4px;line-height:1.5;}
+.atlas-hint a{color:var(--accent);text-decoration:none;}
+.atlas-hint a:hover{text-decoration:underline;}
+.atlas-section{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:14px;}
+.atlas-section-title{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--text2);margin-bottom:10px;}
+@keyframes aring{from{box-shadow:0 0 0 0 rgba(252,92,125,0);}to{box-shadow:0 0 0 8px rgba(252,92,125,.4);}}
+.day-toggle{padding:5px 9px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);font-family:'Syne',sans-serif;font-size:10px;font-weight:700;cursor:pointer;transition:.15s;}
+.day-toggle.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+.repeat-badge{font-size:8px;background:rgba(124,92,252,.3);color:#c0b0ff;border-radius:4px;padding:1px 5px;font-family:'JetBrains Mono',monospace;margin-left:4px;vertical-align:middle;}
+.stats-bar{display:flex;align-items:center;gap:8px;padding:7px 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;overflow-x:auto;flex-wrap:nowrap;}
+.stats-bar::-webkit-scrollbar{height:3px;}
+.cat-stat{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;border:1px solid transparent;white-space:nowrap;flex-shrink:0;transition:.15s;cursor:default;}
+.cat-stat-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.cat-stat-name{font-size:10px;font-weight:700;letter-spacing:.3px;}
+.cat-stat-hrs{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:500;opacity:.85;}
+.cat-stat-bar{height:3px;border-radius:2px;margin-top:2px;transition:width .4s;}
+.stats-total{font-size:10px;color:var(--text2);font-weight:700;margin-left:auto;white-space:nowrap;flex-shrink:0;font-family:'JetBrains Mono',monospace;}
+.cat-chip{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:700;padding:1px 6px;border-radius:10px;margin-left:3px;vertical-align:middle;opacity:.9;}
+.cat-chip-dot{width:5px;height:5px;border-radius:50%;}
+.cat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;}
+.cat-item{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;}
+.cat-item-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0;}
+.cat-item-name{flex:1;font-size:12px;font-weight:600;}
+.cat-del{background:none;border:none;color:var(--text3);font-size:12px;cursor:pointer;padding:0 2px;}
+.cat-del:hover{color:var(--accent2);}
+.new-cat-row{display:flex;gap:8px;align-items:center;margin-top:10px;}
+.new-cat-row input{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:var(--text);font-family:'Syne',sans-serif;font-size:12px;outline:none;}
+.new-cat-row input:focus{border-color:var(--accent);}
+.color-dot-pick{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;}
+.cdp{width:20px;height:20px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:.15s;}
+.cdp.sel{border-color:#fff;transform:scale(1.2);}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">Time<span>OS</span></div>
+  <div class="nav-date">
+    <button class="nav-btn" id="prevBtn">&#8249;</button>
+    <div class="date-label" id="dateLabel">—</div>
+    <button class="nav-btn" id="nextBtn">&#8250;</button>
+    <button class="today-btn" id="todayBtn">TODAY</button>
+  </div>
+  <div class="view-toggle">
+    <button class="view-btn active" id="dayViewBtn">DAY</button>
+    <button class="view-btn" id="weekViewBtn">WEEK</button>
+  </div>
+  <div class="spacer"></div>
+  <button class="toolbar-btn" onclick="exportData()">&#8595; Export</button>
+  <label class="toolbar-btn" style="cursor:pointer;">&#8593; Import<input type="file" accept=".json" style="display:none" onchange="importData(event)"/></label>
+  <button class="toolbar-btn danger" onclick="toggleBin()">&#128465; Bin&nbsp;<span class="badge" id="binBadge">0</span></button>
+  <button class="toolbar-btn" onclick="openCatManager()" style="border-color:#5cfcb844;">&#127991; Categories</button>
+  <div id="syncStatus" class="sync-pill" onclick="openAtlasConfig()" title="MongoDB Atlas sync">
+    <span id="syncDot" class="sync-dot idle"></span>
+    <span id="syncLabel">Not connected</span>
+  </div>
+</div>
+
+<div class="stats-bar" id="statsBar"></div>
+
+<div class="grid-wrap" id="gridWrap">
+  <div class="grid-inner" id="gridInner">
+    <div class="week-header" id="weekHeader" style="display:none"></div>
+    <div class="main-grid">
+      <div class="time-col" id="timeCol"></div>
+      <div class="days-col-wrap" id="daysColWrap"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Bin Panel -->
+<div class="panel" id="binPanel">
+  <div class="panel-header">
+    <h3>&#128465; Recycle Bin</h3>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button class="btn btn-ghost" style="font-size:9px;padding:3px 9px;" onclick="emptyBin()">Empty All</button>
+      <button class="panel-close" onclick="toggleBin()">&#10005;</button>
+    </div>
+  </div>
+  <div class="panel-body" id="binBody"></div>
+</div>
+
+<!-- Event Modal -->
+<div class="overlay" id="eventOverlay">
+  <div class="modal">
+    <h2 id="modalTitle">New Schedule</h2>
+    <div class="field"><label>Title</label><input type="text" id="evtTitle" placeholder="What are you scheduling?"/></div>
+    <div class="field"><label>Notes</label><textarea id="evtDesc" placeholder="Optional description..."></textarea></div>
+    <div style="display:flex;gap:12px;">
+      <div class="field" style="flex:1"><label>Start Time</label><input type="time" id="evtStart"/></div>
+      <div class="field" style="flex:1"><label>End Time</label><input type="time" id="evtEnd"/></div>
+    </div>
+    <div class="field"><label>&#127991; Category</label>
+      <select id="evtCategory">
+        <option value="">— None —</option>
+      </select>
+    </div>
+    <div class="field"><label>&#128276; Alarm</label>
+      <select id="evtAlarm">
+        <option value="">No alarm</option>
+        <option value="0">At start time</option>
+        <option value="5">5 min before</option>
+        <option value="10">10 min before</option>
+        <option value="15">15 min before</option>
+        <option value="30">30 min before</option>
+      </select>
+    </div>
+    <div class="field"><label>&#128257; Repeat</label>
+      <select id="evtRepeat" onchange="onRepeatChange()">
+        <option value="">Does not repeat</option>
+        <option value="daily">Daily</option>
+        <option value="weekdays">Every weekday (Mon–Fri)</option>
+        <option value="weekly">Weekly</option>
+        <option value="monthly">Monthly</option>
+        <option value="custom">Custom days</option>
+      </select>
+    </div>
+    <div id="repeatCustomRow" style="display:none" class="field">
+      <label>Repeat on</label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;" id="customDayBtns">
+        <button type="button" class="day-toggle" data-d="1">Mon</button>
+        <button type="button" class="day-toggle" data-d="2">Tue</button>
+        <button type="button" class="day-toggle" data-d="3">Wed</button>
+        <button type="button" class="day-toggle" data-d="4">Thu</button>
+        <button type="button" class="day-toggle" data-d="5">Fri</button>
+        <button type="button" class="day-toggle" data-d="6">Sat</button>
+        <button type="button" class="day-toggle" data-d="0">Sun</button>
+      </div>
+    </div>
+    <div id="repeatUntilRow" style="display:none" class="field">
+      <label>Repeat until</label>
+      <input type="date" id="evtRepeatUntil"/>
+    </div>
+    <div class="field"><label>Color</label>
+      <div class="color-row" id="colorRow">
+        <div class="color-swatch c0 sel" data-c="0" onclick="setColor(0)"></div>
+        <div class="color-swatch c1" data-c="1" onclick="setColor(1)"></div>
+        <div class="color-swatch c2" data-c="2" onclick="setColor(2)"></div>
+        <div class="color-swatch c3" data-c="3" onclick="setColor(3)"></div>
+        <div class="color-swatch c4" data-c="4" onclick="setColor(4)"></div>
+        <div class="color-swatch c5" data-c="5" onclick="setColor(5)"></div>
+      </div>
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveEvent()">Save Schedule</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm Delete -->
+<div class="overlay" id="confirmOverlay">
+  <div class="modal" style="width:320px">
+    <h2>Delete Schedule?</h2>
+    <p style="font-size:13px;color:var(--text2);margin-bottom:16px;">This will move the event to the Recycle Bin. You can restore it anytime.</p>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeConfirm()">Cancel</button>
+      <button class="btn btn-danger" onclick="doDelete()">Move to Bin</button>
+    </div>
+  </div>
+</div>
+
+<!-- Alarm Alert -->
+<div class="overlay" id="alarmOverlay">
+  <div class="modal" style="width:340px;text-align:center;">
+    <div style="font-size:40px;margin-bottom:10px;">&#9200;</div>
+    <h2 id="alarmTitle" style="margin-bottom:8px;font-size:18px;"></h2>
+    <p id="alarmTime" style="font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--accent);margin-bottom:6px;"></p>
+    <p id="alarmDesc" style="font-size:12px;color:var(--text2);margin-bottom:20px;min-height:16px;"></p>
+    <button class="btn btn-primary" style="width:100%;font-size:13px;padding:11px;" onclick="dismissAlarm()">Dismiss</button>
+  </div>
+</div>
+
+<!-- Cloudflare Worker Config Modal -->
+<div class="overlay" id="atlasOverlay">
+  <div class="modal" style="width:480px;">
+    <h2>&#9729; Cloudflare Worker Sync</h2>
+    <p style="font-size:11px;color:var(--text2);margin-bottom:16px;">Connect to your deployed Cloudflare Worker for instant cloud sync. Data is stored in Cloudflare KV — free, fast, and global.</p>
+
+    <div class="atlas-section">
+      <div class="atlas-section-title">&#128279; Worker Endpoint</div>
+      <div class="atlas-field">
+        <label>Worker URL</label>
+        <input type="text" id="workerUrl" placeholder="https://timeos-worker.YOUR-NAME.workers.dev"/>
+        <div class="atlas-hint">From Cloudflare dashboard &#8594; Workers &#8594; your worker &#8594; copy the URL</div>
+      </div>
+      <div class="atlas-field">
+        <label>API Key</label>
+        <input type="password" id="workerApiKey" placeholder="The key you set via: wrangler secret put API_KEY"/>
+        <div class="atlas-hint">Set during deployment with <code style="color:var(--accent3);background:var(--surface3);padding:1px 5px;border-radius:3px;">wrangler secret put API_KEY</code></div>
+      </div>
+    </div>
+
+    <div class="atlas-section">
+      <div class="atlas-section-title">&#128338; Sync behaviour</div>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:600;color:var(--text);">
+          <input type="checkbox" id="workerAutoSync" style="width:14px;height:14px;accent-color:var(--accent);"/>
+          Auto-push on every save
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:600;color:var(--text);">
+          <input type="checkbox" id="workerAutoLoad" style="width:14px;height:14px;accent-color:var(--accent);"/>
+          Auto-pull from cloud on startup
+        </label>
+      </div>
+    </div>
+
+    <div class="atlas-hint" style="margin-bottom:16px;font-size:11px;padding:12px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);line-height:1.7;">
+      &#9432;&nbsp;<strong>First time setup:</strong><br/>
+      1. Install Wrangler: <code style="color:var(--accent3);">npm i -g wrangler &amp;&amp; wrangler login</code><br/>
+      2. Create KV: <code style="color:var(--accent3);">wrangler kv namespace create TIMEOS_KV</code><br/>
+      3. Paste the KV id into <code style="color:var(--accent3);">wrangler.toml</code><br/>
+      4. Set key: <code style="color:var(--accent3);">wrangler secret put API_KEY</code><br/>
+      5. Deploy: <code style="color:var(--accent3);">wrangler deploy</code><br/>
+      See <strong>README.md</strong> in the worker zip for full details.
+    </div>
+
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeAtlasConfig()">Cancel</button>
+      <button class="btn btn-ghost" onclick="testWorkerConnection()" id="testBtn">Test Connection</button>
+      <button class="btn btn-ghost" onclick="saveAtlasConfig();setTimeout(loadFromWorker,600)">&#8595; Pull from Cloud</button>
+      <button class="btn btn-primary" onclick="saveAtlasConfig()">Save &amp; Push &#8593;</button>
+    </div>
+  </div>
+</div>
+
+<!-- Category Manager -->
+<div class="overlay" id="catOverlay">
+  <div class="modal" style="width:460px;max-height:85vh;overflow-y:auto;">
+    <h2>&#127991; Manage Categories</h2>
+    <p style="font-size:11px;color:var(--text2);margin-bottom:14px;">Categories help you track time across Health, Work, Sleep and more.</p>
+    <div class="cat-grid" id="catList"></div>
+    <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px;">
+      <div style="font-size:10px;font-weight:700;letter-spacing:.6px;color:var(--text2);margin-bottom:8px;text-transform:uppercase;">Add new category</div>
+      <div class="new-cat-row">
+        <input type="text" id="newCatName" placeholder="Category name (e.g. Focus, Study)"/>
+        <button class="btn btn-primary" style="white-space:nowrap;" onclick="addCategory()">+ Add</button>
+      </div>
+      <div class="color-dot-pick" id="newCatColorPick" style="margin-top:8px;"></div>
+    </div>
+    <div class="modal-btns" style="margin-top:16px;">
+      <button class="btn btn-ghost" onclick="closeCatManager()">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+const SLOT_H=52;
+let currentDate=new Date();currentDate.setHours(0,0,0,0);
+let viewMode='day';
+let events=loadLS('timeos_events')||{};
+let bin=loadLS('timeos_bin')||[];
+let editingId=null,editingDk=null;
+let pendingDeleteId=null,pendingDeleteDk=null;
+let selectedColor=0;
+let alarmTimers={};
+
+const DEFAULT_CATEGORIES=[
+  {id:'health',  name:'Health',          color:'#22d68a'},
+  {id:'work',    name:'Work',            color:'#7c5cfc'},
+  {id:'family',  name:'Family',          color:'#fc5c7d'},
+  {id:'self',    name:'Self Maintenance',color:'#fca85c'},
+  {id:'sleep',   name:'Sleep',           color:'#5cb8fc'},
+];
+let categories=loadLS('timeos_categories')||JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+const CAT_DOT_COLORS=['#22d68a','#7c5cfc','#fc5c7d','#fca85c','#5cb8fc','#fc5cf0','#fcdc5c','#5cfcf0','#ff6b35','#a8fc5c'];
+let newCatColorSel=CAT_DOT_COLORS[0];
+
+function loadLS(k){try{const v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch{return null;}}
+function saveLS(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}
+
+// ── CLOUDFLARE WORKER CONFIG ─────────────────────────────────────────
+let workerCfg=loadLS('timeos_worker')||{url:'',apiKey:'',autoSync:true,autoLoad:true};
+
+function persist(){
+  saveLS('timeos_events',events);
+  saveLS('timeos_bin',bin);
+  saveLS('timeos_categories',categories);
+  if(workerCfg.url&&workerCfg.apiKey&&workerCfg.autoSync) syncToWorker();
+}
+
+function setSyncStatus(state,label){
+  const dot=document.getElementById('syncDot');
+  const lbl=document.getElementById('syncLabel');
+  if(!dot)return;
+  dot.className='sync-dot '+state;
+  lbl.textContent=label;
+}
+
+// ── WORKER REQUEST ───────────────────────────────────────────────────
+async function workerRequest(method, body=null){
+  if(!workerCfg.url||!workerCfg.apiKey) throw new Error('Worker not configured');
+  const base=workerCfg.url.replace(/\/$/,'');
+  const res=await fetch(base+'/api/data',{
+    method,
+    headers:{'Content-Type':'application/json','X-Api-Key':workerCfg.apiKey},
+    ...(body?{body:JSON.stringify(body)}:{})
+  });
+  if(!res.ok){const t=await res.text();throw new Error('Worker '+res.status+': '+t);}
+  return res.json();
+}
+
+// ── PUSH TO WORKER ───────────────────────────────────────────────────
+async function syncToWorker(){
+  try{
+    setSyncStatus('syncing','Syncing...');
+    await workerRequest('POST',{events,bin,categories});
+    setSyncStatus('ok','Synced ✓');
+    setTimeout(()=>setSyncStatus('ok','Worker ✓'),1500);
+  }catch(e){
+    setSyncStatus('error','Sync failed');
+    toast('Sync failed: '+e.message,'warn');
+  }
+}
+
+// ── PULL FROM WORKER ─────────────────────────────────────────────────
+async function loadFromWorker(){
+  try{
+    setSyncStatus('syncing','Loading...');
+    const doc=await workerRequest('GET');
+    if(doc&&(doc.events||doc.categories)){
+      if(doc.events)    events=doc.events;
+      if(doc.bin)       bin=doc.bin;
+      if(doc.categories)categories=doc.categories;
+      saveLS('timeos_events',events);
+      saveLS('timeos_bin',bin);
+      saveLS('timeos_categories',categories);
+      setSyncStatus('ok','Worker ✓');
+      render();
+      toast('Loaded from cloud ✓','success');
+    } else {
+      setSyncStatus('ok','Worker ✓ (empty)');
+      toast('No cloud data yet — save an event to push.','info');
+    }
+  }catch(e){
+    setSyncStatus('error','Load failed');
+    toast('Load failed: '+e.message,'warn');
+  }
+}
+
+// ── TEST CONNECTION ──────────────────────────────────────────────────
+async function testWorkerConnection(){
+  const btn=document.getElementById('testBtn');
+  btn.textContent='Testing...';btn.disabled=true;
+  const prev={...workerCfg};
+  workerCfg={
+    url:document.getElementById('workerUrl').value.trim(),
+    apiKey:document.getElementById('workerApiKey').value.trim(),
+    autoSync:workerCfg.autoSync,autoLoad:workerCfg.autoLoad
+  };
+  try{
+    const base=workerCfg.url.replace(/\/$/,'');
+    const res=await fetch(base+'/api/ping',{headers:{'X-Api-Key':workerCfg.apiKey}});
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    toast('Connection successful! ✓','success');
+    btn.textContent='✓ Connected';
+  }catch(e){
+    toast('Connection failed: '+e.message,'warn');
+    btn.textContent='Test Connection';
+    workerCfg=prev;
+  }
+  btn.disabled=false;
+  setTimeout(()=>{if(btn.textContent==='✓ Connected')btn.textContent='Test Connection';},3000);
+}
+
+// ── CONFIG MODAL ─────────────────────────────────────────────────────
+function openAtlasConfig(){
+  document.getElementById('workerUrl').value=workerCfg.url||'';
+  document.getElementById('workerApiKey').value=workerCfg.apiKey||'';
+  document.getElementById('workerAutoSync').checked=workerCfg.autoSync!==false;
+  document.getElementById('workerAutoLoad').checked=workerCfg.autoLoad!==false;
+  document.getElementById('atlasOverlay').classList.add('open');
+}
+
+function closeAtlasConfig(){document.getElementById('atlasOverlay').classList.remove('open');}
+
+function saveAtlasConfig(){
+  workerCfg={
+    url:document.getElementById('workerUrl').value.trim(),
+    apiKey:document.getElementById('workerApiKey').value.trim(),
+    autoSync:document.getElementById('workerAutoSync').checked,
+    autoLoad:document.getElementById('workerAutoLoad').checked,
+  };
+  saveLS('timeos_worker',workerCfg);
+  closeAtlasConfig();
+  if(workerCfg.url&&workerCfg.apiKey){
+    toast('Config saved — pushing to cloud...','info');
+    syncToWorker();
+  } else {
+    toast('Config saved (offline mode)','info');
+    setSyncStatus('idle','Not connected');
+  }
+}
+
+function pad(n){return String(n).padStart(2,'0');}
+function dateKey(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function todayKey(){const d=new Date();d.setHours(0,0,0,0);return dateKey(d);}
+function addDays(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r;}
+function minsToPx(m){return(m/30)*SLOT_H;}
+function timeToMins(t){if(!t)return 0;const[h,m]=t.split(':').map(Number);return h*60+m;}
+function minsToTime(m){m=Math.max(0,Math.min(m,1439));return pad(Math.floor(m/60))+':'+pad(m%60);}
+function snapMins(m){return Math.round(m/30)*30;}
+function fmtTime(t){if(!t)return'';let[h,m]=t.split(':').map(Number);const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+pad(m)+' '+ap;}
+function fmtDateShort(d){return d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'});}
+function weekDays(d){const r=new Date(d);const day=d.getDay()||7;r.setDate(d.getDate()-day+1);return Array.from({length:7},(_,i)=>addDays(r,i));}
+function uid(){return Math.random().toString(36).slice(2,9)+Date.now().toString(36);}
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+
+function render(){renderHeader();renderTimeCol();renderDayCols();updateDateLabel();renderBin();renderStatsBar();scheduleAllAlarms();populateCatSelect();}
+
+function renderStatsBar(){
+  const bar=document.getElementById('statsBar');
+  const days=viewMode==='day'?[currentDate]:weekDays(currentDate);
+  const dks=days.map(d=>dateKey(d));
+  // tally minutes per category
+  const tally={};
+  let totalMins=0;
+  dks.forEach(dk=>{
+    (events[dk]||[]).forEach(ev=>{
+      const dur=timeToMins(ev.end)-timeToMins(ev.start);
+      if(dur<=0)return;
+      const cid=ev.category||'__none';
+      tally[cid]=(tally[cid]||0)+dur;
+      totalMins+=dur;
+    });
+  });
+  if(!totalMins){bar.innerHTML='<span style="font-size:10px;color:var(--text3);font-weight:600;">No events planned — click any slot to add one.</span>';return;}
+  let html='';
+  categories.forEach(cat=>{
+    const mins=tally[cat.id]||0;
+    if(!mins)return;
+    const hrs=(mins/60).toFixed(1);
+    const pct=Math.round((mins/totalMins)*100);
+    html+=`<div class="cat-stat" style="background:${cat.color}18;border-color:${cat.color}40;">
+      <div class="cat-stat-dot" style="background:${cat.color};"></div>
+      <div>
+        <div style="display:flex;align-items:center;gap:5px;">
+          <span class="cat-stat-name" style="color:${cat.color};">${cat.name}</span>
+          <span class="cat-stat-hrs" style="color:${cat.color};">${hrs}h</span>
+          <span style="font-size:9px;color:${cat.color};opacity:.6;">${pct}%</span>
+        </div>
+        <div style="width:80px;height:3px;background:rgba(255,255,255,.1);border-radius:2px;margin-top:3px;">
+          <div style="width:${pct}%;height:100%;background:${cat.color};border-radius:2px;transition:width .4s;"></div>
+        </div>
+      </div>
+    </div>`;
+  });
+  // uncategorized
+  if(tally['__none']){
+    const mins=tally['__none'];const hrs=(mins/60).toFixed(1);const pct=Math.round((mins/totalMins)*100);
+    html+=`<div class="cat-stat" style="background:#ffffff08;border-color:#ffffff18;">
+      <div class="cat-stat-dot" style="background:#666;"></div>
+      <div>
+        <div style="display:flex;align-items:center;gap:5px;">
+          <span class="cat-stat-name" style="color:#888;">Uncategorized</span>
+          <span class="cat-stat-hrs" style="color:#888;">${hrs}h</span>
+        </div>
+        <div style="width:80px;height:3px;background:rgba(255,255,255,.1);border-radius:2px;margin-top:3px;">
+          <div style="width:${pct}%;height:100%;background:#555;border-radius:2px;"></div>
+        </div>
+      </div>
+    </div>`;
+  }
+  const label=viewMode==='day'?'Today':'This week';
+  html+=`<span class="stats-total">${label}: ${(totalMins/60).toFixed(1)}h planned</span>`;
+  bar.innerHTML=html;
+}
+
+function populateCatSelect(){
+  const sel=document.getElementById('evtCategory');
+  if(!sel)return;
+  const cur=sel.value;
+  sel.innerHTML='<option value="">— None —</option>';
+  categories.forEach(cat=>{
+    const o=document.createElement('option');
+    o.value=cat.id;o.textContent=cat.name;
+    if(cat.id===cur)o.selected=true;
+    sel.appendChild(o);
+  });
+}
+
+function getCatById(id){return categories.find(c=>c.id===id)||null;}
+
+
+function updateDateLabel(){
+  const el=document.getElementById('dateLabel');
+  if(viewMode==='day'){el.textContent=fmtDateShort(currentDate);}
+  else{const wk=weekDays(currentDate);el.textContent=wk[0].toLocaleDateString('en-US',{month:'short',day:'numeric'})+' - '+wk[6].toLocaleDateString('en-US',{month:'short',day:'numeric'});}
+}
+
+function renderHeader(){
+  const hdr=document.getElementById('weekHeader');
+  if(viewMode==='day'){hdr.style.display='none';return;}
+  hdr.style.display='flex';
+  const tk=todayKey();const wk=weekDays(currentDate);
+  const DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  hdr.innerHTML='<div class="wh-time"></div>'+wk.map((d,i)=>'<div class="wh-day'+(dateKey(d)===tk?' today':'')+'"><div class="wd-name">'+DN[i]+'</div><div class="wd-num">'+d.getDate()+'</div></div>').join('');
+}
+
+function renderTimeCol(){
+  const tc=document.getElementById('timeCol');tc.innerHTML='';
+  for(let h=0;h<24;h++)for(let m=0;m<60;m+=30){
+    const d=document.createElement('div');d.className='time-slot-label';
+    d.textContent=m===0?fmtTime(pad(h)+':00'):'';tc.appendChild(d);
+  }
+}
+
+function renderDayCols(){
+  const wrap=document.getElementById('daysColWrap');wrap.innerHTML='';
+  const days=viewMode==='day'?[currentDate]:weekDays(currentDate);
+  const tk=todayKey();
+  days.forEach(d=>{
+    const dk=dateKey(d);
+    const col=document.createElement('div');
+    col.className='day-col'+(dk===tk?' today-col':'');
+    col.dataset.dk=dk;
+    for(let h=0;h<24;h++)for(let m=0;m<60;m+=30){
+      const s=document.createElement('div');
+      s.className='grid-slot'+(m===30?' half':'');
+      s.dataset.mins=String(h*60+m);s.dataset.dk=dk;
+      s.addEventListener('click',onSlotClick);
+      col.appendChild(s);
+    }
+    if(dk===tk){
+      const nl=document.createElement('div');nl.className='now-line';nl.id='nowLine';
+      col.appendChild(nl);posNowLine(nl);
+    }
+    (events[dk]||[]).forEach(ev=>col.appendChild(buildEvEl(ev,dk)));
+    wrap.appendChild(col);
+  });
+}
+
+function posNowLine(el){const n=new Date();el.style.top=minsToPx(n.getHours()*60+n.getMinutes())+'px';}
+
+function buildEvEl(ev,dk){
+  const sM=timeToMins(ev.start),eM=timeToMins(ev.end),dur=Math.max(eM-sM,30);
+  const el=document.createElement('div');
+  el.className='event-block c'+(ev.color||0)+(ev.alarm!==''&&ev.alarm!=null?' has-alarm-dot':'');
+  el.dataset.id=ev.id;el.dataset.dk=dk;
+  el.style.top=minsToPx(sM)+'px';el.style.height=minsToPx(dur)+'px';
+  el.innerHTML=
+    '<div class="event-inner">'+
+      '<div class="event-title">'+esc(ev.title)+(ev.repeat?'<span class="repeat-badge">&#128257; '+repeatLabel(ev.repeat)+'</span>':'')+(ev.category&&getCatById(ev.category)?'<span class="cat-chip" style="background:'+getCatById(ev.category).color+'30;color:'+getCatById(ev.category).color+';"><span class="cat-chip-dot" style="background:'+getCatById(ev.category).color+';"></span>'+getCatById(ev.category).name+'</span>':'')+'</div>'+
+      '<div class="event-time-lbl">'+fmtTime(ev.start)+' - '+fmtTime(ev.end)+'</div>'+
+    '</div>'+
+    '<div class="ev-actions">'+
+      '<div class="ev-btn-row">'+
+        '<button class="ev-btn" title="Edit" onclick="openEdit(event,\''+ev.id+'\',\''+dk+'\')">&#9998; Edit</button>'+
+        '<button class="ev-btn danger" title="Delete" onclick="confirmDel(event,\''+ev.id+'\',\''+dk+'\')">&#128465;</button>'+
+      '</div>'+
+      '<div class="ev-btn-row">'+
+        '<button class="ev-btn" onclick="moveSlot(event,\''+ev.id+'\',\''+dk+'\',-30)">&#9650;30m</button>'+
+        '<button class="ev-btn" onclick="moveSlot(event,\''+ev.id+'\',\''+dk+'\',30)">&#9660;30m</button>'+
+        '<button class="ev-btn" onclick="moveDay(event,\''+ev.id+'\',\''+dk+'\',-1)">&#9664;d</button>'+
+        '<button class="ev-btn" onclick="moveDay(event,\''+ev.id+'\',\''+dk+'\',1)">d&#9654;</button>'+
+      '</div>'+
+    '</div>'+
+    '<div class="resize-handle" title="Drag to resize"></div>';
+  attachDrag(el,ev,dk);
+  attachResize(el,ev,dk);
+  return el;
+}
+
+function attachDrag(el,ev,dk){
+  el.addEventListener('mousedown',e=>{
+    if(e.target.closest('.resize-handle')||e.target.closest('.ev-btn'))return;
+    e.preventDefault();
+    const startY=e.clientY,origStart=timeToMins(ev.start),dur=timeToMins(ev.end)-timeToMins(ev.start);
+    let newDk=dk,newStart=origStart;
+    el.classList.add('dragging');
+    const onMove=e2=>{
+      const dy=e2.clientY-startY;
+      newStart=Math.max(0,Math.min(snapMins(origStart+Math.round((dy/SLOT_H)*30)),23*60+30));
+      el.style.top=minsToPx(newStart)+'px';
+      const rx=el.getBoundingClientRect();const cx=rx.left+rx.width/2;
+      document.querySelectorAll('.day-col').forEach(col=>{
+        const cr=col.getBoundingClientRect();if(cx>=cr.left&&cx<cr.right)newDk=col.dataset.dk;
+      });
+    };
+    const onUp=()=>{
+      document.removeEventListener('mousemove',onMove);document.removeEventListener('mouseup',onUp);
+      el.classList.remove('dragging');
+      const newEnd=Math.min(newStart+dur,1440);
+      if(newDk!==dk||newStart!==origStart)applyMove(ev.id,dk,newDk,minsToTime(newStart),minsToTime(newEnd));
+    };
+    document.addEventListener('mousemove',onMove);document.addEventListener('mouseup',onUp);
+  });
+}
+
+function attachResize(el,ev,dk){
+  const handle=el.querySelector('.resize-handle');
+  handle.addEventListener('mousedown',e=>{
+    e.preventDefault();e.stopPropagation();
+    const startY=e.clientY,origEnd=timeToMins(ev.end);
+    let newEnd=origEnd;
+    const onMove=e2=>{
+      const dy=e2.clientY-startY;
+      newEnd=Math.max(timeToMins(ev.start)+30,Math.min(snapMins(origEnd+Math.round((dy/SLOT_H)*30)),1440));
+      el.style.height=minsToPx(newEnd-timeToMins(ev.start))+'px';
+    };
+    const onUp=()=>{
+      document.removeEventListener('mousemove',onMove);document.removeEventListener('mouseup',onUp);
+      patchEvent(ev.id,dk,{end:minsToTime(newEnd)});
+    };
+    document.addEventListener('mousemove',onMove);document.addEventListener('mouseup',onUp);
+  });
+}
+
+function applyMove(id,fromDk,toDk,ns,ne){
+  const arr=events[fromDk]||[];const idx=arr.findIndex(e=>e.id===id);if(idx===-1)return;
+  const ev={...arr[idx],start:ns,end:ne};arr.splice(idx,1);
+  if(!events[toDk])events[toDk]=[];events[toDk].push(ev);
+  persist();render();toast('Event moved','info');
+}
+
+function patchEvent(id,dk,patch){
+  const ev=(events[dk]||[]).find(e=>e.id===id);if(!ev)return;
+  Object.assign(ev,patch);persist();render();
+}
+
+function moveDay(e,id,dk,dir){
+  e.stopPropagation();
+  const d=new Date(dk+'T00:00:00');d.setDate(d.getDate()+dir);
+  const ndk=dateKey(d);const ev=(events[dk]||[]).find(x=>x.id===id);if(!ev)return;
+  const dur=timeToMins(ev.end)-timeToMins(ev.start);
+  applyMove(id,dk,ndk,ev.start,minsToTime(timeToMins(ev.start)+dur));
+}
+
+function moveSlot(e,id,dk,delta){
+  e.stopPropagation();
+  const ev=(events[dk]||[]).find(x=>x.id===id);if(!ev)return;
+  const ns=timeToMins(ev.start)+delta,ne=timeToMins(ev.end)+delta;
+  if(ns<0||ne>1440)return;
+  patchEvent(id,dk,{start:minsToTime(ns),end:minsToTime(ne)});
+  toast('Moved 30 min','info');
+}
+
+function onSlotClick(e){if(e.target.closest('.event-block'))return;openNew(e.currentTarget.dataset.dk,parseInt(e.currentTarget.dataset.mins));}
+
+function openNew(dk,startMins){
+  editingId=null;editingDk=dk;
+  document.getElementById('modalTitle').textContent='New Schedule';
+  document.getElementById('evtTitle').value='';
+  document.getElementById('evtDesc').value='';
+  document.getElementById('evtStart').value=minsToTime(startMins);
+  document.getElementById('evtEnd').value=minsToTime(Math.min(startMins+60,1410));
+  document.getElementById('evtAlarm').value='';
+  document.getElementById('evtCategory').value='';
+  document.getElementById('evtRepeat').value='';
+  document.getElementById('evtRepeatUntil').value='';
+  resetCustomDays([]);
+  onRepeatChange();
+  setColor(0);
+  document.getElementById('eventOverlay').classList.add('open');
+  setTimeout(()=>document.getElementById('evtTitle').focus(),150);
+}
+
+function openEdit(e,id,dk){
+  e.stopPropagation();
+  const ev=(events[dk]||[]).find(x=>x.id===id);if(!ev)return;
+  editingId=id;editingDk=dk;
+  document.getElementById('modalTitle').textContent='Edit Schedule';
+  document.getElementById('evtTitle').value=ev.title;
+  document.getElementById('evtDesc').value=ev.desc||'';
+  document.getElementById('evtStart').value=ev.start;
+  document.getElementById('evtEnd').value=ev.end;
+  document.getElementById('evtAlarm').value=ev.alarm!=null?String(ev.alarm):'';
+  document.getElementById('evtCategory').value=ev.category||'';
+  document.getElementById('evtRepeat').value=ev.repeat||'';
+  document.getElementById('evtRepeatUntil').value=ev.repeatUntil||'';
+  resetCustomDays(ev.repeatDays||[]);
+  onRepeatChange();
+  setColor(ev.color||0);
+  document.getElementById('eventOverlay').classList.add('open');
+}
+
+function closeModal(){document.getElementById('eventOverlay').classList.remove('open');}
+
+function saveEvent(){
+  const title=document.getElementById('evtTitle').value.trim();
+  if(!title){document.getElementById('evtTitle').style.borderColor='var(--accent2)';return;}
+  document.getElementById('evtTitle').style.borderColor='';
+  const start=document.getElementById('evtStart').value;
+  const end=document.getElementById('evtEnd').value;
+  if(!start||!end||timeToMins(end)<=timeToMins(start)){
+    document.getElementById('evtEnd').style.borderColor='var(--accent2)';
+    toast('End must be after start','warn');return;
+  }
+  document.getElementById('evtEnd').style.borderColor='';
+  const alarm=document.getElementById('evtAlarm').value;
+  const category=document.getElementById('evtCategory').value;
+  const repeat=document.getElementById('evtRepeat').value;
+  const repeatUntil=document.getElementById('evtRepeatUntil').value;
+  const repeatDays=repeat==='custom'?getCustomDays():[];
+  const repeatId=editingId||(repeat?uid():null);
+  const obj={title,desc:document.getElementById('evtDesc').value,start,end,alarm,category,color:selectedColor,repeat,repeatUntil,repeatDays,repeatId:repeat?repeatId:null};
+  if(editingId){
+    // update just this instance or all in series?
+    const ev=(events[editingDk]||[]).find(e=>e.id===editingId);
+    if(ev){
+      const wasRepeat=ev.repeatId;
+      Object.assign(ev,obj);
+      // if repeat changed, regenerate series
+      if(repeat&&repeat!==ev.repeat) generateRepeatEvents(editingDk,obj,repeatId,true);
+    }
+  } else {
+    if(!events[editingDk])events[editingDk]=[];
+    const newEv={id:uid(),...obj};
+    events[editingDk].push(newEv);
+    if(repeat) generateRepeatEvents(editingDk,newEv,newEv.repeatId,false);
+  }
+  persist();closeModal();render();toast('Schedule saved!','success');
+}
+
+function setColor(c){
+  selectedColor=c;
+  document.querySelectorAll('#colorRow .color-swatch').forEach(s=>s.classList.toggle('sel',parseInt(s.dataset.c)===c));
+}
+
+function confirmDel(e,id,dk){e.stopPropagation();pendingDeleteId=id;pendingDeleteDk=dk;document.getElementById('confirmOverlay').classList.add('open');}
+function closeConfirm(){document.getElementById('confirmOverlay').classList.remove('open');}
+function doDelete(){
+  const arr=events[pendingDeleteDk]||[];const idx=arr.findIndex(e=>e.id===pendingDeleteId);
+  if(idx!==-1){const ev=arr.splice(idx,1)[0];bin.unshift({...ev,_dk:pendingDeleteDk,_deletedAt:Date.now()});}
+  persist();closeConfirm();render();toast('Moved to Recycle Bin','warn');
+}
+
+function toggleBin(){document.getElementById('binPanel').classList.toggle('open');}
+function emptyBin(){if(!bin.length)return;bin=[];persist();renderBin();toast('Bin emptied','warn');}
+function renderBin(){
+  document.getElementById('binBadge').textContent=bin.length;
+  const body=document.getElementById('binBody');
+  if(!bin.length){body.innerHTML='<div class="empty-state">Bin is empty</div>';return;}
+  body.innerHTML=bin.map((ev,i)=>'<div class="bin-item"><div class="bin-item-info"><div class="bin-item-title">'+esc(ev.title)+'</div><div class="bin-item-meta">'+ev._dk+' &bull; '+fmtTime(ev.start)+' - '+fmtTime(ev.end)+'</div></div><button class="bin-restore" onclick="restoreItem('+i+')">Restore</button></div>').join('');
+}
+function restoreItem(i){
+  const ev=bin.splice(i,1)[0];const dk=ev._dk;delete ev._dk;delete ev._deletedAt;
+  if(!events[dk])events[dk]=[];events[dk].push(ev);
+  persist();render();toast('Event restored!','success');
+}
+
+function scheduleAllAlarms(){
+  Object.values(alarmTimers).forEach(clearTimeout);alarmTimers={};
+  const now=new Date();
+  Object.entries(events).forEach(([dk,evts])=>{
+    evts.forEach(ev=>{
+      if(ev.alarm===''||ev.alarm==null)return;
+      const parts=dk.split('-').map(Number);
+      const evDate=new Date(parts[0],parts[1]-1,parts[2]);
+      const[h,m]=ev.start.split(':').map(Number);
+      evDate.setHours(h,m,0,0);
+      const fireAt=new Date(evDate.getTime()-parseInt(ev.alarm)*60000);
+      const diff=fireAt-now;
+      if(diff>0&&diff<172800000){alarmTimers[ev.id]=setTimeout(()=>triggerAlarm(ev),diff);}
+    });
+  });
+}
+
+function triggerAlarm(ev){
+  if(typeof Notification!=='undefined'&&Notification.permission==='granted'){try{new Notification('Alarm: '+ev.title,{body:'Starting at '+fmtTime(ev.start)});}catch(e){}}
+  startAlarmBeep();
+  document.getElementById('alarmTitle').textContent=ev.title;
+  document.getElementById('alarmTime').textContent='Starts at '+fmtTime(ev.start);
+  document.getElementById('alarmDesc').textContent=ev.desc||'';
+  document.getElementById('alarmOverlay').classList.add('open');
+  document.querySelectorAll('[data-id="'+ev.id+'"]').forEach(el=>el.classList.add('alarm-ring'));
+}
+
+function dismissAlarm(){
+  stopAlarmBeep();
+  document.getElementById('alarmOverlay').classList.remove('open');
+  document.querySelectorAll('.alarm-ring').forEach(el=>el.classList.remove('alarm-ring'));
+}
+
+let alarmBeepInterval=null;
+
+function startAlarmBeep(){
+  stopAlarmBeep();
+  playBeep();
+  alarmBeepInterval=setInterval(()=>playBeep(),2000);
+}
+
+function stopAlarmBeep(){
+  if(alarmBeepInterval){clearInterval(alarmBeepInterval);alarmBeepInterval=null;}
+}
+
+function playBeep(){
+  try{
+    const ctx=new(window.AudioContext||window.webkitAudioContext)();
+    [0,350,700].forEach(delay=>{
+      const osc=ctx.createOscillator(),gain=ctx.createGain();
+      osc.connect(gain);gain.connect(ctx.destination);
+      osc.frequency.value=880;osc.type='sine';
+      const t=ctx.currentTime+delay/1000;
+      gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(0.35,t+0.05);gain.gain.linearRampToValueAtTime(0,t+0.4);
+      osc.start(t);osc.stop(t+0.45);
+    });
+  }catch(e){}
+}
+
+function onRepeatChange(){
+  const v=document.getElementById('evtRepeat').value;
+  document.getElementById('repeatCustomRow').style.display=v==='custom'?'block':'none';
+  document.getElementById('repeatUntilRow').style.display=v?'block':'none';
+  if(!document.getElementById('evtRepeatUntil').value&&v){
+    const d=new Date();d.setMonth(d.getMonth()+3);
+    document.getElementById('evtRepeatUntil').value=dateKey(d);
+  }
+}
+
+function resetCustomDays(active){
+  document.querySelectorAll('#customDayBtns .day-toggle').forEach(btn=>{
+    const on=active.includes(parseInt(btn.dataset.d));
+    btn.classList.toggle('on',on);
+  });
+}
+
+function getCustomDays(){
+  return Array.from(document.querySelectorAll('#customDayBtns .day-toggle.on')).map(b=>parseInt(b.dataset.d));
+}
+
+document.querySelectorAll('#customDayBtns .day-toggle').forEach(btn=>{
+  btn.addEventListener('click',()=>btn.classList.toggle('on'));
+});
+
+function generateRepeatEvents(baseDk,baseEv,repeatId,replacing){
+  // remove old series if replacing
+  if(replacing&&repeatId){
+    Object.keys(events).forEach(dk=>{
+      events[dk]=(events[dk]||[]).filter(e=>!(e.repeatId===repeatId&&e.id!==baseEv.id));
+    });
+  }
+  const until=baseEv.repeatUntil?new Date(baseEv.repeatUntil+'T00:00:00'):null;
+  if(!until)return;
+  const startDate=new Date(baseDk+'T00:00:00');
+  let cur=new Date(startDate);
+  const dur=timeToMins(baseEv.end)-timeToMins(baseEv.start);
+  let count=0;
+  const maxOccurrences=365;
+  while(count<maxOccurrences){
+    // advance to next occurrence
+    if(baseEv.repeat==='daily') cur.setDate(cur.getDate()+1);
+    else if(baseEv.repeat==='weekdays'){
+      do{cur.setDate(cur.getDate()+1);}while(cur.getDay()===0||cur.getDay()===6);
+    } else if(baseEv.repeat==='weekly') cur.setDate(cur.getDate()+7);
+    else if(baseEv.repeat==='monthly') cur.setMonth(cur.getMonth()+1);
+    else if(baseEv.repeat==='custom'){
+      if(!baseEv.repeatDays||!baseEv.repeatDays.length)break;
+      cur.setDate(cur.getDate()+1);
+      while(!baseEv.repeatDays.includes(cur.getDay()))cur.setDate(cur.getDate()+1);
+    } else break;
+    if(until&&cur>until)break;
+    const dk=dateKey(cur);
+    if(!events[dk])events[dk]=[];
+    // avoid duplicates
+    if(!events[dk].find(e=>e.repeatId===repeatId&&e.start===baseEv.start))
+      events[dk].push({...baseEv,id:uid(),repeatId});
+    count++;
+  }
+}
+
+function repeatLabel(repeat){
+  if(!repeat)return'';
+  const map={daily:'Daily',weekdays:'Weekdays',weekly:'Weekly',monthly:'Monthly',custom:'Custom'};
+  return map[repeat]||'';
+}
+
+function openCatManager(){
+  renderCatManager();
+  renderCatColorPicker();
+  document.getElementById('catOverlay').classList.add('open');
+}
+function closeCatManager(){document.getElementById('catOverlay').classList.remove('open');render();}
+
+function renderCatManager(){
+  const list=document.getElementById('catList');
+  list.innerHTML=categories.map((cat,i)=>
+    `<div class="cat-item">
+      <div class="cat-item-dot" style="background:${cat.color};"></div>
+      <span class="cat-item-name">${esc(cat.name)}</span>
+      ${i>=DEFAULT_CATEGORIES.length||!DEFAULT_CATEGORIES.find(d=>d.id===cat.id)?`<button class="cat-del" onclick="deleteCategory('${cat.id}')" title="Delete">&#10005;</button>`:'<span style="font-size:9px;color:var(--text3);">default</span>'}
+    </div>`
+  ).join('');
+}
+
+function renderCatColorPicker(){
+  const pick=document.getElementById('newCatColorPick');
+  pick.innerHTML=CAT_DOT_COLORS.map(c=>
+    `<div class="cdp${c===newCatColorSel?' sel':''}" style="background:${c};" onclick="selectNewCatColor('${c}')"></div>`
+  ).join('');
+}
+
+function selectNewCatColor(c){newCatColorSel=c;renderCatColorPicker();}
+
+function addCategory(){
+  const name=document.getElementById('newCatName').value.trim();
+  if(!name){document.getElementById('newCatName').style.borderColor='var(--accent2)';return;}
+  document.getElementById('newCatName').style.borderColor='';
+  const id='cat_'+uid();
+  categories.push({id,name,color:newCatColorSel});
+  persist();
+  document.getElementById('newCatName').value='';
+  renderCatManager();
+  populateCatSelect();
+  toast('Category added!','success');
+}
+
+function deleteCategory(id){
+  categories=categories.filter(c=>c.id!==id);
+  // clear from events
+  Object.values(events).forEach(evts=>evts.forEach(ev=>{if(ev.category===id)ev.category='';}));
+  persist();renderCatManager();populateCatSelect();renderStatsBar();
+  toast('Category removed','warn');
+}
+
+function exportData(){
+  const blob=new Blob([JSON.stringify({events,bin},null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='timeos-'+dateKey(new Date())+'.json';a.click();
+  toast('Export downloaded!','success');
+}
+
+function importData(e){
+  const file=e.target.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    try{
+      const data=JSON.parse(ev.target.result);
+      if(data.events){Object.entries(data.events).forEach(([dk,evts])=>{if(!events[dk])events[dk]=[];evts.forEach(ev=>{if(!events[dk].find(x=>x.id===ev.id))events[dk].push(ev);});});}
+      if(data.bin){data.bin.forEach(ev=>{if(!bin.find(x=>x.id===ev.id))bin.push(ev);});}
+      persist();render();toast('Imported successfully!','success');
+    }catch{toast('Import failed - invalid file','warn');}
+  };
+  reader.readAsText(file);e.target.value='';
+}
+
+function toast(msg,type){
+  const c=document.getElementById('toasts');const t=document.createElement('div');
+  t.className='toast '+(type||'info');t.textContent=msg;c.appendChild(t);
+  requestAnimationFrame(()=>t.classList.add('show'));
+  setTimeout(()=>{t.classList.remove('show');setTimeout(()=>t.remove(),300);},2800);
+}
+
+document.getElementById('prevBtn').onclick=()=>{currentDate=addDays(currentDate,viewMode==='day'?-1:-7);render();};
+document.getElementById('nextBtn').onclick=()=>{currentDate=addDays(currentDate,viewMode==='day'?1:7);render();};
+document.getElementById('todayBtn').onclick=()=>{currentDate=new Date();currentDate.setHours(0,0,0,0);render();};
+document.getElementById('dayViewBtn').onclick=()=>{viewMode='day';document.getElementById('dayViewBtn').classList.add('active');document.getElementById('weekViewBtn').classList.remove('active');render();};
+document.getElementById('weekViewBtn').onclick=()=>{viewMode='week';document.getElementById('weekViewBtn').classList.add('active');document.getElementById('dayViewBtn').classList.remove('active');render();};
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){closeModal();closeConfirm();dismissAlarm();closeCatManager();closeAtlasConfig();}
+  if(e.key==='Enter'&&document.getElementById('eventOverlay').classList.contains('open'))saveEvent();
+});
+document.getElementById('eventOverlay').addEventListener('click',e=>{if(e.target===e.currentTarget)closeModal();});
+document.getElementById('confirmOverlay').addEventListener('click',e=>{if(e.target===e.currentTarget)closeConfirm();});
+document.getElementById('catOverlay').addEventListener('click',e=>{if(e.target===e.currentTarget)closeCatManager();});
+document.getElementById('atlasOverlay').addEventListener('click',e=>{if(e.target===e.currentTarget)closeAtlasConfig();});
+
+document.getElementById('newCatName').addEventListener('keydown',e=>{if(e.key==='Enter')addCategory();});
+
+setInterval(()=>{const nl=document.getElementById('nowLine');if(nl)posNowLine(nl);},60000);
+
+if(typeof Notification!=='undefined'&&Notification.permission==='default'){try{Notification.requestPermission();}catch(e){}}
+
+// Init sync status
+if(workerCfg.url&&workerCfg.apiKey){
+  setSyncStatus('ok','Worker ✓');
+} else {
+  setSyncStatus('idle','Not connected');
+}
+
+populateCatSelect();
+render();
+
+// Auto-load from Worker on startup if configured
+if(workerCfg.url&&workerCfg.apiKey&&workerCfg.autoLoad){
+  setTimeout(()=>loadFromWorker(),600);
+}
+
+setTimeout(()=>{const n=new Date();document.getElementById('gridWrap').scrollTop=Math.max(0,minsToPx(n.getHours()*60+n.getMinutes())-140);},120);
+</script>
+</body>
+</html>
